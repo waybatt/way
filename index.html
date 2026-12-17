@@ -36,6 +36,14 @@
       padding: 12px 14px;
     }
 
+    a.row.link {
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    a.row.link:hover { background: #1e1e23; border-color: #3d3d46; }
+
     .name {
       font-weight: 600;
       min-width: 90px;
@@ -87,13 +95,10 @@
 <body>
   <main class="box">
 
-    <div class="row">
+    <a class="row link" href="https://stream.moonlightweb.top/4yjfw0r9acq3sgkx1sr1yg7xtx">
       <span class="name">stream</span>
-      <span class="value" id="stream-val">https://stream.moonlightweb.top/4yjfw0r9acq3sgkx1sr1yg7xtx</span>
-      <button class="copy" data-target="stream-val" title="kopyala" aria-label="kopyala">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-      </button>
-    </div>
+      <span class="value">https://stream.moonlightweb.top/4yjfw0r9acq3sgkx1sr1yg7xtx</span>
+    </a>
 
     <div class="row">
       <span class="name">certificate</span>
