@@ -86,17 +86,42 @@ function findPin(v) {
 }
 
 async function generatePin() {
-  const r = await fetch(`${PANEL_URL}/api/admin/pin/generate`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-MW-Admin-Key": ADMIN_KEY,
-      "Origin": PANEL_URL,
-      "Referer": `${PANEL_URL}/admin`
-    },
-    body: "{}"
-  });
+  let url = `${PANEL_URL}/api/admin/pin/generate`;
+  const panelHost = new URL(PANEL_URL).host;
+  const panelProto = new URL(PANEL_URL).protocol;
+  let r;
+  // yonlendirmeleri kendimiz takip ediyoruz: POST, GET'e donmesin diye.
+  // anahtar baska siteye sizmasin diye sadece panelin kendi adresine gidiyoruz.
+  for (let hop = 0; hop < 4; hop++) {
+    r = await fetch(url, {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "*/*",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+        "X-MW-Admin-Key": ADMIN_KEY,
+        "Origin": PANEL_URL,
+        "Referer": `${PANEL_URL}/admin`
+      },
+      body: "{}"
+    });
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
+      const next = new URL(r.headers.get("location"), url);
+      console.log("panel yonlendirdi:", r.status, "->", next.origin + next.pathname);
+      if (next.host !== panelHost || (next.protocol !== panelProto && next.protocol !== "https:")) break;
+      url = next.href;
+      continue;
+    }
+    break;
+  }
   const text = await r.text();
+  if (!r.ok) {
+    // anahtar yazdirilmaz; sadece teshis icin durum, allow basligi ve cevabin basi
+    console.error("panel hata:", r.status, "| url:", url,
+      "| allow:", r.headers.get("allow"), "| server:", r.headers.get("server"),
+      "| body:", text.slice(0, 200).replace(/\s+/g, " "));
+  }
   let json = null;
   try { json = JSON.parse(text); } catch (e) {}
   return { status: r.status, text, pin: json ? findPin(json) : findPin(text) };
