@@ -43,8 +43,10 @@ $panel = "https://127.0.0.1:$panelPort"
 $agentHeaders = @{ "X-Way-Agent-Key" = [string]$config.agentKey }
 
 function Get-LocalPin {
+  $script:stage = "MoonlightWeb admin token: $panel/api/admin/token"
   $tokenReply = Invoke-RestMethod -Uri "$panel/api/admin/token" -Method Get -TimeoutSec 10
   if (-not $tokenReply.token) { throw "MoonlightWeb admin token alinamadi." }
+  $script:stage = "MoonlightWeb PIN API: $panel/api/admin/pin/generate"
   $headers = @{
     "Content-Type" = "application/json"
     "X-MW-Admin-Key" = [string]$tokenReply.token
@@ -61,6 +63,7 @@ Write-Host "Way Agent calisiyor. MoonlightWeb localhost API bekleniyor..."
 Write-Host "Durdurmak icin Ctrl+C."
 while ($true) {
   try {
+    $stage = "Render Agent baglantisi: $relay/agent/next"
     $next = Invoke-WebRequest -Uri "$relay/agent/next" -Method Get -Headers $agentHeaders -TimeoutSec 30 -UseBasicParsing
     if ($next.StatusCode -eq 200 -and $next.Content) {
       $payload = $next.Content | ConvertFrom-Json
@@ -73,11 +76,14 @@ while ($true) {
           Write-Host ("PIN olusturma hatasi: " + $_.Exception.Message)
           $result = @{ id = $jobId; error = "local_generation_failed" } | ConvertTo-Json -Compress
         }
+        $stage = "PIN sonucunu Render'a gonderme: $relay/agent/result"
         Invoke-RestMethod -Uri "$relay/agent/result" -Method Post -Headers $agentHeaders -ContentType "application/json" -Body $result -TimeoutSec 15 | Out-Null
       }
     }
   } catch {
-    Write-Host ("Baglanti hatasi: " + $_.Exception.Message)
+    Write-Host ("HATA [" + $stage + "]: " + $_.Exception.Message)
+    if ($_.Exception.InnerException) { Write-Host ("Ayrinti: " + $_.Exception.InnerException.Message) }
+    if ($_.Exception.Response) { try { Write-Host ("HTTP durum: " + [int]$_.Exception.Response.StatusCode) } catch {} }
     Start-Sleep -Seconds 4
   }
 }
