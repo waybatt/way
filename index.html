@@ -229,6 +229,10 @@
           showMsg("sifre yanlis", true);
         } else if (r.status === 429) {
           showMsg("cok fazla yanlis deneme, 15 dakika sonra tekrar dene", true);
+        } else if (data.error === "agent_offline") {
+          showMsg("PIN bilgisayari cevrimdisi; Windows Way Agent'i ac", true);
+        } else if (data.error === "agent_timeout") {
+          showMsg("PIN istegi zaman asimina ugradi; Way Agent'i kontrol et", true);
         } else {
           const code = data.error ? data.error + (data.status ? " " + data.status : "") : "http " + r.status;
           showMsg("pin olusturulamadi, panel cevap vermedi (" + code + ")", true);
