@@ -1,0 +1,9 @@
+{
+  "name": "way-pin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "moonlight panel icin pin olusturma ara sunucusu",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}

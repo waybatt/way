@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: way-pin
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: ADMIN_KEY
+        sync: false
+      - key: SITE_PASSWORD
+        sync: false
+      - key: PANEL_URL
+        value: https://stream.moonlightweb.top
+      - key: ALLOWED_ORIGINS
+        value: https://waybatt.github.io

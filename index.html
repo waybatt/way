@@ -84,6 +84,27 @@
     button:active { transform: scale(.96); }
     button svg { width: 16px; height: 16px; }
     button.done { border-color: #3ba776; color: #3ba776; }
+    button:disabled { opacity: .5; cursor: wait; }
+
+    .row[hidden], .msg[hidden] { display: none; }
+    .pin-input {
+      flex: 1;
+      min-width: 0;
+      background: #0d0d0f;
+      color: #e8e8ea;
+      border: 1px solid #2f2f36;
+      border-radius: 8px;
+      height: 34px;
+      padding: 0 12px;
+      font: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .pin-input:focus { border-color: #3ba776; }
+    .pin-input::placeholder { color: #55555e; }
+    .pin-val { font-size: 18px; letter-spacing: .3em; color: #e8e8ea; }
+    .msg { font-size: 13px; color: #9a9aa3; padding: 0 4px; margin-top: -6px; }
+    .msg.err { color: #e0707a; }
 
     #info {
       display: none;
@@ -102,6 +123,21 @@
       <span class="name">stream</span>
       <span class="value">https://stream.moonlightweb.top/4yjfw0r9acq3sgkx1sr1yg7xtx</span>
     </a>
+
+    <div class="row">
+      <span class="name">pin</span>
+      <input id="pin-pass" class="pin-input" type="password" autocomplete="off" placeholder="sifre" aria-label="sifre">
+      <button id="pin-make" title="pin olustur" aria-label="pin olustur">olustur</button>
+    </div>
+    <p id="pin-msg" class="msg" hidden></p>
+
+    <div class="row" id="pin-result" hidden>
+      <span class="name">pin</span>
+      <span class="value pin-val" id="pin-val"></span>
+      <button class="copy" data-target="pin-val" title="kopyala" aria-label="kopyala">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+    </div>
 
     <div class="row">
       <span class="name">certificate</span>
@@ -153,6 +189,58 @@
         setTimeout(() => { btn.innerHTML = original; btn.classList.remove("done"); }, 1200);
       });
     });
+
+    /* ---- pin olustur ---- */
+    // render'daki way-pin servisinin adresi (render.yaml'daki isim way-pin). farkliysa burayi degistir.
+    const PIN_API = "https://way-pin.onrender.com/pin";
+
+    const pinPass = document.getElementById("pin-pass");
+    const pinMake = document.getElementById("pin-make");
+    const pinMsg = document.getElementById("pin-msg");
+    const pinResult = document.getElementById("pin-result");
+    const pinVal = document.getElementById("pin-val");
+
+    function showMsg(text, isErr) {
+      pinMsg.textContent = text;
+      pinMsg.classList.toggle("err", !!isErr);
+      pinMsg.hidden = !text;
+    }
+
+    async function makePin() {
+      const password = pinPass.value;
+      if (!password) { pinPass.focus(); return; }
+      pinMake.disabled = true;
+      pinResult.hidden = true;
+      showMsg("olusturuluyor...");
+      // ucretsiz render sunucusu bosta uyur, ilk istek ~1 dk surebilir
+      const slow = setTimeout(() => showMsg("sunucu uyaniyor, 1 dakikaya kadar surebilir..."), 4000);
+      try {
+        const r = await fetch(PIN_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (r.ok && data.pin) {
+          pinVal.textContent = data.pin;
+          pinResult.hidden = false;
+          showMsg("");
+        } else if (r.status === 401) {
+          showMsg("sifre yanlis", true);
+        } else if (r.status === 429) {
+          showMsg("cok fazla yanlis deneme, 15 dakika sonra tekrar dene", true);
+        } else {
+          showMsg("pin olusturulamadi, panel cevap vermedi", true);
+        }
+      } catch (e) {
+        showMsg("sunucuya ulasilamadi", true);
+      } finally {
+        clearTimeout(slow);
+        pinMake.disabled = false;
+      }
+    }
+    pinMake.addEventListener("click", makePin);
+    pinPass.addEventListener("keydown", e => { if (e.key === "Enter") makePin(); });
 
     document.getElementById("download").addEventListener("click", () => {
       startMusic();
