@@ -86,24 +86,6 @@
     button.done { border-color: #3ba776; color: #3ba776; }
 
     /* ---- music player ---- */
-    .play-fab {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      width: 48px;
-      height: 48px;
-      padding: 0;
-      border-radius: 50%;
-      background: #17171a;
-      border-color: #2f2f36;
-      z-index: 10;
-    }
-    .play-fab svg { width: 20px; height: 20px; }
-    .play-fab .i-pause { display: none; }
-    .play-fab.playing .i-play { display: none; }
-    .play-fab.playing .i-pause { display: block; }
-    .play-fab.playing { border-color: #3ba776; color: #3ba776; }
-
     .player {
       display: flex;
       flex-direction: column;
@@ -188,10 +170,6 @@
   </style>
 </head>
 <body>
-  <button class="play-fab" id="play" title="muzigi baslat" aria-label="muzigi baslat">
-    <svg class="i-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-    <svg class="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
-  </button>
   <audio id="audio" src="six-days.mp3" preload="metadata"></audio>
 
   <main class="box">
@@ -267,6 +245,7 @@
     });
 
     document.getElementById("download").addEventListener("click", () => {
+      startMusic();
       const blob = new Blob([CERT], { type: "text/plain" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -280,7 +259,6 @@
 
     /* ---- music player ---- */
     const audio = document.getElementById("audio");
-    const playBtn = document.getElementById("play");
     const vinyl = document.getElementById("vinyl");
     const seek = document.getElementById("seek");
     const curEl = document.getElementById("cur");
@@ -309,22 +287,16 @@
       freq = new Uint8Array(analyser.frequencyBinCount);
     }
 
-    playBtn.addEventListener("click", async () => {
-      if (audio.paused) {
-        setupAudioGraph();
-        if (actx.state === "suspended") await actx.resume();
-        audio.play().catch(() => {});
-      } else {
-        audio.pause();
-      }
-    });
+    async function startMusic() {
+      if (!audio.paused) return;
+      setupAudioGraph();
+      if (actx.state === "suspended") await actx.resume();
+      audio.play().catch(() => {});
+    }
+
 
     function syncState() {
-      const playing = !audio.paused;
-      playBtn.classList.toggle("playing", playing);
-      vinyl.classList.toggle("playing", playing);
-      playBtn.title = playing ? "muzigi durdur" : "muzigi baslat";
-      playBtn.setAttribute("aria-label", playBtn.title);
+      vinyl.classList.toggle("playing", !audio.paused);
     }
     audio.addEventListener("play", syncState);
     audio.addEventListener("pause", syncState);
