@@ -117,9 +117,9 @@ const server = http.createServer(async (req, res) => {
   if (path === "/agent/next" && req.method === "GET") {
     if (!authenticateAgent(req)) return send(res, 401, { error: "agent_unauthorized" });
     lastAgentSeen = Date.now();
-    if (jobs.length) {
+    while (jobs.length) {
       const job = jobs.shift();
-      return send(res, 200, { job: { id: job.id, action: "generate_pin" } });
+      if (pending.has(job.id)) return send(res, 200, { job: { id: job.id, action: "generate_pin" } });
     }
     const waiter = { res, timer: null };
     waiter.timer = setTimeout(() => {
