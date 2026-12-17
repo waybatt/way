@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>way</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0d0d0f;
+      color: #e8e8ea;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: 24px;
+    }
+
+    .box {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #17171a;
+      border: 1px solid #26262b;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .name {
+      font-weight: 600;
+      min-width: 90px;
+    }
+
+    .value {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #9a9aa3;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+
+    .spacer { flex: 1; }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: #222227;
+      color: #e8e8ea;
+      border: 1px solid #2f2f36;
+      border-radius: 8px;
+      height: 34px;
+      min-width: 34px;
+      padding: 0 10px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    button:hover { background: #2b2b32; border-color: #3d3d46; }
+    button:active { transform: scale(.96); }
+    button svg { width: 16px; height: 16px; }
+    button.done { border-color: #3ba776; color: #3ba776; }
+
+    #info {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #info.open { display: flex; }
+  </style>
+</head>
+<body>
+  <main class="box">
+
+    <div class="row">
+      <span class="name">stream</span>
+      <span class="value" id="stream-val">https://stream.moonlightweb.top/4yjfw0r9acq3sgkx1sr1yg7xtx</span>
+      <button class="copy" data-target="stream-val" title="kopyala" aria-label="kopyala">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+    </div>
+
+    <div class="row">
+      <span class="name">certificate</span>
+      <span class="spacer"></span>
+      <button id="download" title="indir" aria-label="indir">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        indir
+      </button>
+      <button id="help" title="bilgi" aria-label="bilgi" aria-expanded="false" aria-controls="info">?</button>
+    </div>
+
+    <div id="info">
+      <div class="row">
+        <span class="name">moonlight-certificate.txt</span>
+        <span class="value" id="cert-val">JGpUu6M50OvhsNTOWkPo67GSTSNoQxZxaS+ax4f8OsGUlP0nSYWNUO4NXsTtoVHVaZa8TBJL13Fz71Sl4bgWoA</span>
+        <button class="copy" data-target="cert-val" title="kopyala" aria-label="kopyala">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    const CERT = "JGpUu6M50OvhsNTOWkPo67GSTSNoQxZxaS+ax4f8OsGUlP0nSYWNUO4NXsTtoVHVaZa8TBJL13Fz71Sl4bgWoA";
+
+    const checkIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+    }
+
+    document.querySelectorAll(".copy").forEach(btn => {
+      const original = btn.innerHTML;
+      btn.addEventListener("click", async () => {
+        const text = document.getElementById(btn.dataset.target).textContent.trim();
+        await copyText(text);
+        btn.innerHTML = checkIcon;
+        btn.classList.add("done");
+        setTimeout(() => { btn.innerHTML = original; btn.classList.remove("done"); }, 1200);
+      });
+    });
+
+    document.getElementById("download").addEventListener("click", () => {
+      const blob = new Blob([CERT], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "moonlight-certificate.txt";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    const help = document.getElementById("help");
+    const info = document.getElementById("info");
+    help.addEventListener("click", () => {
+      const open = info.classList.toggle("open");
+      help.setAttribute("aria-expanded", open);
+    });
+  </script>
+</body>
+</html>
