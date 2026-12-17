@@ -230,7 +230,8 @@
         } else if (r.status === 429) {
           showMsg("cok fazla yanlis deneme, 15 dakika sonra tekrar dene", true);
         } else {
-          showMsg("pin olusturulamadi, panel cevap vermedi", true);
+          const code = data.error ? data.error + (data.status ? " " + data.status : "") : "http " + r.status;
+          showMsg("pin olusturulamadi, panel cevap vermedi (" + code + ")", true);
         }
       } catch (e) {
         showMsg("sunucuya ulasilamadi", true);
