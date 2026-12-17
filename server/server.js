@@ -1,24 +1,22 @@
-// way-pin: github pages sitesinden gelen istegi dogrular, moonlight panelinden pin uretir.
-// Admin anahtari ve site sifresi sadece ortam degiskeninde durur, kodda yok.
+// way-pin: PIN isteklerini dogrular ve yerel Way Agent'a iletir.
+// MoonlightWeb'in localhost-only admin API'sine Render sunucusu erisemez.
+// Admin anahtari yalnizca Agent <-> Render arasinda kullanilir; MoonlightWeb anahtari Agent'tan cikmaz.
 const http = require("http");
 const crypto = require("crypto");
 
 const PORT = process.env.PORT || 3000;
-const PANEL_URL = (process.env.PANEL_URL || "https://stream.moonlightweb.top").replace(/\/$/, "");
-const ADMIN_KEY = process.env.ADMIN_KEY;
 const SITE_PASSWORD = process.env.SITE_PASSWORD;
+const AGENT_KEY = process.env.AGENT_KEY || process.env.ADMIN_KEY;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "https://waybatt.github.io,https://way-hplm.onrender.com")
   .split(",").map(s => s.trim()).filter(Boolean);
 
-if (!ADMIN_KEY || !SITE_PASSWORD) {
-  console.error("ADMIN_KEY ve SITE_PASSWORD ortam degiskenleri gerekli.");
+if (!AGENT_KEY || !SITE_PASSWORD) {
+  console.error("AGENT_KEY (veya mevcut ADMIN_KEY) ile SITE_PASSWORD gerekli.");
   process.exit(1);
 }
 
 const sha = s => crypto.createHash("sha256").update(String(s)).digest();
 const safeEqual = (a, b) => crypto.timingSafeEqual(sha(a), sha(b));
-
-// kaba kuvvet korumasi: 6 haneli sifre denenemesin diye
 const WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILS_PER_IP = 5;
 const MAX_FAILS_GLOBAL = 30;
@@ -44,7 +42,6 @@ function addFail(ip) {
   recentFails(ip).push(now);
   failsGlobal.push(now);
 }
-
 function cors(req, res) {
   const origin = req.headers.origin;
   if (origin && ALLOWED_ORIGINS.includes(origin)) {
@@ -70,104 +67,111 @@ function readBody(req, limit = 2048) {
   });
 }
 
-// panelin cevabinda pini bul (4-8 haneli sayi, "123 456" veya "123-456" olabilir)
-function findPin(v) {
-  if (typeof v === "string" || typeof v === "number") {
-    const s = String(v).replace(/[\s-]/g, "");
-    return /^\d{4,8}$/.test(s) ? s : null;
-  }
-  if (v && typeof v === "object") {
-    for (const k of ["pin", "code"]) {
-      if (k in v) { const r = findPin(v[k]); if (r) return r; }
-    }
-    for (const x of Object.values(v)) { const r = findPin(x); if (r) return r; }
-  }
-  return null;
-}
+const jobs = [];
+const pending = new Map();
+const agentWaiters = new Set();
+let lastAgentSeen = 0;
+const AGENT_ONLINE_MS = 45000;
+const JOB_TIMEOUT_MS = 90000;
 
-async function generatePin() {
-  let url = `${PANEL_URL}/api/admin/pin/generate`;
-  const panelHost = new URL(PANEL_URL).host;
-  const panelProto = new URL(PANEL_URL).protocol;
-  let r;
-  // yonlendirmeleri kendimiz takip ediyoruz: POST, GET'e donmesin diye.
-  // anahtar baska siteye sizmasin diye sadece panelin kendi adresine gidiyoruz.
-  for (let hop = 0; hop < 4; hop++) {
-    r = await fetch(url, {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "*/*",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
-        "X-MW-Admin-Key": ADMIN_KEY,
-        "Origin": PANEL_URL,
-        "Referer": `${PANEL_URL}/admin`
-      },
-      body: "{}"
-    });
-    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
-      const next = new URL(r.headers.get("location"), url);
-      console.log("panel yonlendirdi:", r.status, "->", next.origin + next.pathname);
-      if (next.host !== panelHost || (next.protocol !== panelProto && next.protocol !== "https:")) break;
-      url = next.href;
-      continue;
-    }
-    break;
+function deliver(job) {
+  const waiter = agentWaiters.values().next().value;
+  if (!waiter) return false;
+  agentWaiters.delete(waiter);
+  clearTimeout(waiter.timer);
+  if (!waiter.res.writableEnded) send(waiter.res, 200, { job: { id: job.id, action: "generate_pin" } });
+  return true;
+}
+function dispatch() {
+  while (jobs.length && agentWaiters.size) {
+    const job = jobs.shift();
+    if (pending.has(job.id) && !deliver(job)) jobs.unshift(job);
   }
-  const text = await r.text();
-  if (!r.ok) {
-    // anahtar yazdirilmaz; sadece teshis icin durum, allow basligi ve cevabin basi
-    console.error("panel hata:", r.status, "| url:", url,
-      "| allow:", r.headers.get("allow"), "| server:", r.headers.get("server"),
-      "| body:", text.slice(0, 200).replace(/\s+/g, " "));
-  }
-  let json = null;
-  try { json = JSON.parse(text); } catch (e) {}
-  return { status: r.status, text, pin: json ? findPin(json) : findPin(text) };
+}
+function authenticateAgent(req) {
+  const supplied = req.headers["x-way-agent-key"] || "";
+  return typeof supplied === "string" && safeEqual(supplied, AGENT_KEY);
+}
+function queuePinRequest() {
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error("agent_timeout"));
+    }, JOB_TIMEOUT_MS);
+    pending.set(id, { resolve, reject, timer });
+    jobs.push({ id });
+    dispatch();
+  });
 }
 
 const server = http.createServer(async (req, res) => {
-  cors(req, res);
   const path = (req.url || "/").split("?")[0];
-
+  if (path === "/pin" || path === "/health") cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+
   if (req.method === "GET" && (path === "/" || path === "/health")) {
+    return send(res, 200, { ok: true, agent_online: Date.now() - lastAgentSeen < AGENT_ONLINE_MS });
+  }
+
+  if (path === "/agent/next" && req.method === "GET") {
+    if (!authenticateAgent(req)) return send(res, 401, { error: "agent_unauthorized" });
+    lastAgentSeen = Date.now();
+    if (jobs.length) {
+      const job = jobs.shift();
+      return send(res, 200, { job: { id: job.id, action: "generate_pin" } });
+    }
+    const waiter = { res, timer: null };
+    waiter.timer = setTimeout(() => {
+      agentWaiters.delete(waiter);
+      if (!res.writableEnded) { res.writeHead(204, { "Cache-Control": "no-store" }); res.end(); }
+    }, 20000);
+    agentWaiters.add(waiter);
+    res.on("close", () => {
+      if (agentWaiters.delete(waiter)) clearTimeout(waiter.timer);
+    });
+    return;
+  }
+
+  if (path === "/agent/result" && req.method === "POST") {
+    if (!authenticateAgent(req)) return send(res, 401, { error: "agent_unauthorized" });
+    let body;
+    try { body = JSON.parse(await readBody(req, 4096) || "{}"); }
+    catch (_) { return send(res, 400, { error: "bad_request" }); }
+    if (typeof body.id !== "string") return send(res, 400, { error: "missing_job_id" });
+    const item = pending.get(body.id);
+    if (!item) return send(res, 404, { error: "job_not_found" });
+    clearTimeout(item.timer);
+    pending.delete(body.id);
+    if (typeof body.pin === "string" && /^\\d{4,8}$/.test(body.pin)) {
+      item.resolve(body.pin);
+      return send(res, 200, { ok: true });
+    }
+    item.reject(new Error("local_pin_generation_failed"));
     return send(res, 200, { ok: true });
   }
-  if (req.method !== "POST" || path !== "/pin") return send(res, 404, { error: "not_found" });
 
-  // baska siteler kullanamasin
+  if (req.method !== "POST" || path !== "/pin") return send(res, 404, { error: "not_found" });
   const origin = req.headers.origin;
   if (origin && !ALLOWED_ORIGINS.includes(origin)) return send(res, 403, { error: "forbidden" });
-
   const ip = clientIp(req);
   if (isBlocked(ip)) return send(res, 429, { error: "too_many_attempts" });
 
   let body;
   try { body = JSON.parse(await readBody(req) || "{}"); }
-  catch (e) { return send(res, 400, { error: "bad_request" }); }
-
+  catch (_) { return send(res, 400, { error: "bad_request" }); }
   if (typeof body.password !== "string" || !safeEqual(body.password, SITE_PASSWORD)) {
     addFail(ip);
     return send(res, 401, { error: "wrong_password" });
   }
+  if (Date.now() - lastAgentSeen >= AGENT_ONLINE_MS) return send(res, 503, { error: "agent_offline" });
 
   try {
-    const out = await generatePin();
-    if (out.status < 200 || out.status >= 300) {
-      console.error("panel hata:", out.status);
-      return send(res, 502, { error: "panel_error", status: out.status });
-    }
-    if (!out.pin) {
-      console.error("panel cevabinda pin bulunamadi");
-      return send(res, 502, { error: "no_pin_in_response" });
-    }
-    return send(res, 200, { pin: out.pin });
-  } catch (e) {
-    console.error("panele ulasilamadi:", e.message);
-    return send(res, 502, { error: "panel_unreachable" });
+    const pin = await queuePinRequest();
+    return send(res, 200, { pin });
+  } catch (_) {
+    return send(res, 504, { error: "agent_timeout" });
   }
 });
 
-server.listen(PORT, () => console.log("way-pin dinliyor:", PORT));
+server.listen(PORT, () => console.log("way-pin relay dinliyor:", PORT));
