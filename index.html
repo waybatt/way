@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>way</title>
-  <link rel="icon" href="cover.jpg">
+  
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -85,82 +85,6 @@
     button svg { width: 16px; height: 16px; }
     button.done { border-color: #3ba776; color: #3ba776; }
 
-    /* ---- music player ---- */
-    .player {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 16px;
-      background: #17171a;
-      border: 1px solid #26262b;
-      border-radius: 12px;
-      padding: 22px 18px 18px;
-    }
-
-    .vinyl {
-      position: relative;
-      width: 220px;
-      height: 220px;
-      border-radius: 50%;
-      background:
-        radial-gradient(circle at center, #0d0d0f 0 4%, #3a3a40 4.5% 6%, transparent 6.5%),
-        url("cover.jpg") center / cover no-repeat;
-      box-shadow: 0 0 0 4px #0a0a0b, 0 10px 30px rgba(0,0,0,.6);
-      animation: spin 6s linear infinite;
-      animation-play-state: paused;
-    }
-    /* plak olugu (groove) ve isik yansimasi */
-    .vinyl::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      background:
-        repeating-radial-gradient(circle at center, rgba(0,0,0,.18) 0 1px, transparent 1px 4px),
-        conic-gradient(from 0deg, transparent 0 20%, rgba(255,255,255,.14) 25%, transparent 30% 70%, rgba(255,255,255,.14) 75%, transparent 80%);
-    }
-    .vinyl.playing { animation-play-state: running; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .track { text-align: center; line-height: 1.4; }
-    .track b { display: block; font-size: 15px; }
-    .track span { font-size: 13px; color: #9a9aa3; }
-
-    .timeline { width: 100%; display: flex; align-items: center; gap: 10px; }
-    .timeline time {
-      font-size: 12px;
-      color: #9a9aa3;
-      font-variant-numeric: tabular-nums;
-      min-width: 36px;
-    }
-    .timeline time:last-child { text-align: right; }
-
-    input[type=range] {
-      -webkit-appearance: none;
-      appearance: none;
-      flex: 1;
-      height: 6px;
-      border-radius: 3px;
-      background: linear-gradient(to right, #3ba776 var(--p, 0%), #2a2a30 var(--p, 0%));
-      outline: none;
-      cursor: pointer;
-    }
-    input[type=range]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      background: #e8e8ea;
-      border: 0;
-    }
-    input[type=range]::-moz-range-thumb {
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      background: #e8e8ea;
-      border: 0;
-    }
-
-    #spectrum { width: 100%; height: 80px; display: block; }
-
     #info {
       display: none;
       flex-direction: column;
@@ -173,20 +97,6 @@
   <audio id="audio" src="six-days.mp3" preload="metadata"></audio>
 
   <main class="box">
-
-    <section class="player">
-      <div class="vinyl" id="vinyl"></div>
-      <div class="track">
-        <b>Six Days - Edited Version</b>
-        <span>waybatt</span>
-      </div>
-      <div class="timeline">
-        <time id="cur">0:00</time>
-        <input type="range" id="seek" min="0" max="100" step="0.1" value="0" aria-label="sarki zaman cizelgesi">
-        <time id="dur">0:00</time>
-      </div>
-      <canvas id="spectrum"></canvas>
-    </section>
 
     <a class="row link" href="https://stream.moonlightweb.top/4yjfw0r9acq3sgkx1sr1yg7xtx" target="_blank" rel="noopener noreferrer">
       <span class="name">stream</span>
@@ -257,109 +167,11 @@
       URL.revokeObjectURL(url);
     });
 
-    /* ---- music player ---- */
+    /* ---- background music ---- */
     const audio = document.getElementById("audio");
-    const vinyl = document.getElementById("vinyl");
-    const seek = document.getElementById("seek");
-    const curEl = document.getElementById("cur");
-    const durEl = document.getElementById("dur");
-    const canvas = document.getElementById("spectrum");
-    const ctx2d = canvas.getContext("2d");
-
-    let actx = null, analyser = null, freq = null, seeking = false;
-
-    const fmt = s => {
-      if (!isFinite(s)) return "0:00";
-      s = Math.floor(s);
-      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
-    };
-
-    function setupAudioGraph() {
-      if (actx) return;
-      const AC = window.AudioContext || window.webkitAudioContext;
-      actx = new AC();
-      const src = actx.createMediaElementSource(audio);
-      analyser = actx.createAnalyser();
-      analyser.fftSize = 256;
-      analyser.smoothingTimeConstant = 0.8;
-      src.connect(analyser);
-      analyser.connect(actx.destination);
-      freq = new Uint8Array(analyser.frequencyBinCount);
+    function startMusic() {
+      if (audio.paused) audio.play().catch(() => {});
     }
-
-    async function startMusic() {
-      if (!audio.paused) return;
-      setupAudioGraph();
-      if (actx.state === "suspended") await actx.resume();
-      audio.play().catch(() => {});
-    }
-
-
-    function syncState() {
-      vinyl.classList.toggle("playing", !audio.paused);
-    }
-    audio.addEventListener("play", syncState);
-    audio.addEventListener("pause", syncState);
-    audio.addEventListener("ended", () => { audio.currentTime = 0; syncState(); });
-
-    function updateSeekUI() {
-      const d = audio.duration;
-      const t = seeking ? parseFloat(seek.value) : audio.currentTime;
-      if (isFinite(d) && d > 0) {
-        seek.max = d;
-        seek.value = t;
-        seek.style.setProperty("--p", (t / d * 100) + "%");
-        durEl.textContent = fmt(d);
-      }
-      curEl.textContent = fmt(t);
-    }
-    audio.addEventListener("timeupdate", updateSeekUI);
-    audio.addEventListener("loadedmetadata", updateSeekUI);
-    audio.addEventListener("durationchange", updateSeekUI);
-
-    seek.addEventListener("input", () => {
-      seeking = true;
-      updateSeekUI();
-    });
-    seek.addEventListener("change", () => {
-      audio.currentTime = parseFloat(seek.value);
-      seeking = false;
-      updateSeekUI();
-    });
-
-    function resizeCanvas() {
-      const dpr = window.devicePixelRatio || 1;
-      const r = canvas.getBoundingClientRect();
-      canvas.width = Math.round(r.width * dpr);
-      canvas.height = Math.round(r.height * dpr);
-    }
-    window.addEventListener("resize", resizeCanvas);
-    resizeCanvas();
-
-    function drawSpectrum() {
-      requestAnimationFrame(drawSpectrum);
-      const w = canvas.width, h = canvas.height;
-      ctx2d.clearRect(0, 0, w, h);
-      const bars = 48;
-      const gap = Math.max(2, w / 300);
-      const bw = (w - gap * (bars - 1)) / bars;
-      if (analyser) analyser.getByteFrequencyData(freq);
-      const usable = freq ? Math.floor(freq.length * 0.75) : 0;
-      for (let i = 0; i < bars; i++) {
-        let v = 0.02;
-        if (freq && !audio.paused) {
-          v = Math.max(v, freq[Math.floor(i / bars * usable)] / 255);
-        }
-        const bh = Math.max(3, v * h);
-        const x = i * (bw + gap);
-        const g = ctx2d.createLinearGradient(0, h, 0, h - bh);
-        g.addColorStop(0, "#2d7d5a");
-        g.addColorStop(1, "#6fe0a8");
-        ctx2d.fillStyle = g;
-        ctx2d.fillRect(x, h - bh, bw, bh);
-      }
-    }
-    drawSpectrum();
 
     const help = document.getElementById("help");
     const info = document.getElementById("info");
