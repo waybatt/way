@@ -3,6 +3,12 @@
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
+# Eski PowerShell profilinden kalan scriptblock TLS callback'ini kesin olarak temizle.
+[Net.ServicePointManager]::ServerCertificateValidationCallback = $null
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Write-Host "Way Agent surumu: 2026-12-18-httpclient-clean"
+
+
 $configPath = Join-Path $PSScriptRoot "agent-config.json"
 if (-not (Test-Path $configPath)) {
   Write-Host "agent-config.json bulunamadi."
