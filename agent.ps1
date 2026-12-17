@@ -17,6 +17,8 @@ if (-not $config.agentKey -or -not $config.relayUrl) {
 }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+# Onceki surumden ayni PowerShell surecine kalmis scriptblock callback varsa temizle.
+[Net.ServicePointManager]::ServerCertificateValidationCallback = $null
 # Yerel MoonlightWeb istekleri icin ayri HttpClient; Render istekleri normal TLS dogrulamasini kullanir.
 if (-not ("WayLocalHttp" -as [type])) {
   Add-Type -TypeDefinition @'
