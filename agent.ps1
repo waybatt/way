@@ -17,15 +17,23 @@ if (-not $config.agentKey -or -not $config.relayUrl) {
 }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-# Yalnizca loopback MoonlightWeb sertifikasini kabul et; Render TLS dogrulamasi normal kalir.
-[Net.ServicePointManager]::ServerCertificateValidationCallback = {
-  param($sender, $certificate, $chain, $sslPolicyErrors)
-  try {
-    $uri = [Uri]$sender.RequestUri
-    if ($uri.IsLoopback) { return $true }
-  } catch {}
-  return ($sslPolicyErrors -eq [Net.Security.SslPolicyErrors]::None)
+# TLS callback'i PowerShell scriptblock yerine .NET kodunda calistir; arka plan thread/runspace hatasini onler.
+if (-not ("WayCertificateValidation" -as [type])) {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Net;
+using System.Net.Security;
+using System.Security.Cryptography.X509Certificates;
+public static class WayCertificateValidation {
+  public static bool Validate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors errors) {
+    HttpWebRequest request = sender as HttpWebRequest;
+    if (request != null && request.RequestUri != null && request.RequestUri.IsLoopback) return true;
+    return errors == SslPolicyErrors.None;
+  }
 }
+'@
+}
+[Net.ServicePointManager]::ServerCertificateValidationCallback = [System.Net.Security.RemoteCertificateValidationCallback]([WayCertificateValidation]::Validate)
 
 $relay = $config.relayUrl.TrimEnd("/")
 $panelPort = 443
