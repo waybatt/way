@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 3000;
 const PANEL_URL = (process.env.PANEL_URL || "https://stream.moonlightweb.top").replace(/\/$/, "");
 const ADMIN_KEY = process.env.ADMIN_KEY;
 const SITE_PASSWORD = process.env.SITE_PASSWORD;
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "https://waybatt.github.io")
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || "https://waybatt.github.io,https://way-hplm.onrender.com")
   .split(",").map(s => s.trim()).filter(Boolean);
 
 if (!ADMIN_KEY || !SITE_PASSWORD) {

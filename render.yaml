@@ -15,4 +15,4 @@ services:
       - key: PANEL_URL
         value: https://stream.moonlightweb.top
       - key: ALLOWED_ORIGINS
-        value: https://waybatt.github.io
+        value: https://waybatt.github.io,https://way-hplm.onrender.com
