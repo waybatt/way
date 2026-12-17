@@ -143,7 +143,7 @@ const server = http.createServer(async (req, res) => {
     if (!item) return send(res, 404, { error: "job_not_found" });
     clearTimeout(item.timer);
     pending.delete(body.id);
-    if (typeof body.pin === "string" && /^\\d{4,8}$/.test(body.pin)) {
+    if (typeof body.pin === "string" && /^\d{4,8}$/.test(body.pin)) {
       item.resolve(body.pin);
       return send(res, 200, { ok: true });
     }
