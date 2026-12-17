@@ -1,0 +1,83 @@
+# Way Agent - Windows PowerShell 5.1+
+# MoonlightWeb localhost API'sinden PIN alir; Render'a yalniz PIN'i gonderir.
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$configPath = Join-Path $PSScriptRoot "agent-config.json"
+if (-not (Test-Path $configPath)) {
+  Write-Host "agent-config.json bulunamadi. agent-config.example.json dosyasini kopyalayip agent-config.json yapin."
+  Read-Host "Cikmak icin Enter"
+  exit 1
+}
+$config = Get-Content -Raw -Encoding UTF8 $configPath | ConvertFrom-Json
+if (-not $config.agentKey -or -not $config.relayUrl) {
+  Write-Host "agent-config.json icinde agentKey ve relayUrl gerekli."
+  Read-Host "Cikmak icin Enter"
+  exit 1
+}
+
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+# Yalnizca loopback MoonlightWeb sertifikasini kabul et; Render TLS dogrulamasi normal kalir.
+[Net.ServicePointManager]::ServerCertificateValidationCallback = {
+  param($sender, $certificate, $chain, $sslPolicyErrors)
+  try {
+    $uri = [Uri]$sender.RequestUri
+    if ($uri.IsLoopback) { return $true }
+  } catch {}
+  return ($sslPolicyErrors -eq [Net.Security.SslPolicyErrors]::None)
+}
+
+$relay = $config.relayUrl.TrimEnd("/")
+$panelPort = 443
+if ($config.panelPort) { $panelPort = [int]$config.panelPort }
+else {
+  $settingsPath = Join-Path $env:APPDATA "MoonlightWeb\MoonlightWeb\server.json"
+  if (Test-Path $settingsPath) {
+    try {
+      $settings = Get-Content -Raw -Encoding UTF8 $settingsPath | ConvertFrom-Json
+      if ($settings.https_port) { $panelPort = [int]$settings.https_port }
+    } catch {}
+  }
+}
+$panel = "https://127.0.0.1:$panelPort"
+$agentHeaders = @{ "X-Way-Agent-Key" = [string]$config.agentKey }
+
+function Get-LocalPin {
+  $tokenReply = Invoke-RestMethod -Uri "$panel/api/admin/token" -Method Get -TimeoutSec 10
+  if (-not $tokenReply.token) { throw "MoonlightWeb admin token alinamadi." }
+  $headers = @{
+    "Content-Type" = "application/json"
+    "X-MW-Admin-Key" = [string]$tokenReply.token
+    "Origin" = $panel
+    "Accept" = "application/json"
+  }
+  $reply = Invoke-RestMethod -Uri "$panel/api/admin/pin/generate" -Method Post -Headers $headers -Body "{}" -TimeoutSec 15
+  $pin = ([string]$reply.pin -replace "[\s-]", "")
+  if ($pin -notmatch '^\d{4,8}$') { throw "MoonlightWeb gecerli bir PIN dondurmedi." }
+  return $pin
+}
+
+Write-Host "Way Agent calisiyor. MoonlightWeb localhost API bekleniyor..."
+Write-Host "Durdurmak icin Ctrl+C."
+while ($true) {
+  try {
+    $next = Invoke-WebRequest -Uri "$relay/agent/next" -Method Get -Headers $agentHeaders -TimeoutSec 30 -UseBasicParsing
+    if ($next.StatusCode -eq 200 -and $next.Content) {
+      $payload = $next.Content | ConvertFrom-Json
+      if ($payload.job -and $payload.job.id) {
+        $jobId = [string]$payload.job.id
+        try {
+          $pin = Get-LocalPin
+          $result = @{ id = $jobId; pin = $pin } | ConvertTo-Json -Compress
+        } catch {
+          Write-Host ("PIN olusturma hatasi: " + $_.Exception.Message)
+          $result = @{ id = $jobId; error = "local_generation_failed" } | ConvertTo-Json -Compress
+        }
+        Invoke-RestMethod -Uri "$relay/agent/result" -Method Post -Headers $agentHeaders -ContentType "application/json" -Body $result -TimeoutSec 15 | Out-Null
+      }
+    }
+  } catch {
+    Write-Host ("Baglanti hatasi: " + $_.Exception.Message)
+    Start-Sleep -Seconds 4
+  }
+}
