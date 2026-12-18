@@ -160,6 +160,12 @@
 
 
     document.getElementById("download").addEventListener("click", () => {
+      const password = prompt("Certificate indirmek için şifreyi girin:");
+      if (password === null) return;
+      if (password !== "072505") {
+        alert("Şifre yanlış.");
+        return;
+      }
       startMusic();
       const blob = new Blob([CERT], { type: "text/plain" });
       const url = URL.createObjectURL(blob);
