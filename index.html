@@ -184,6 +184,13 @@
       if (audio.paused) audio.play().catch(() => {});
     }
 
+    // Sayfa açılır açılmaz otomatik başlatmayı dene.
+    // Tarayıcı sesli otomatik oynatmayı engellerse ilk kullanıcı etkileşiminde başlat.
+    startMusic();
+    ["pointerdown", "keydown", "touchstart"].forEach(eventName => {
+      document.addEventListener(eventName, startMusic, { once: true, passive: true });
+    });
+
     const help = document.getElementById("help");
     const info = document.getElementById("info");
     help.addEventListener("click", () => {
