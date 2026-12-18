@@ -187,6 +187,14 @@
     const help = document.getElementById("help");
     const info = document.getElementById("info");
     help.addEventListener("click", () => {
+      if (!info.classList.contains("open")) {
+        const password = prompt("Bilgi bölümünü açmak için şifreyi girin:");
+        if (password === null) return;
+        if (password !== "072505") {
+          alert("Şifre yanlış.");
+          return;
+        }
+      }
       const open = info.classList.toggle("open");
       help.setAttribute("aria-expanded", open);
     });
